@@ -1,81 +1,82 @@
-# Are all the variables necessary? A case study of 120 variables for C-N cross-coupling reaction
+# DEEP
 
+**Descriptor-Economy Essential-Variables Paradigm**
 
-This repository contains scripts for a four-step information decoupling workflow designed to reduce 120 DFT descriptors to 30 key variables, significantly reshaping the yield prediction paradigm for Buchwald-Hartwig amination reactions. Alongside the feature selection workflow, this repository includes scripts for machine learning modeling, hierarchical clustering, and SHAP analysis, as well as the Excel spreadsheets with the initial descriptor matrices and input data. 
+How many molecular descriptors do we need to predict the yield of a Buchwald–Hartwig amination? This repository accompanies our study of that question using the reaction screen reported by [Ahneman et al.](https://doi.org/10.1126/science.aar5169).
 
-This workflow refers to our paper currently under review.
+The analysis compares **120 descriptors with a fixed set of 30**. They describe molecular properties such as surface area, atomic properties such as NMR chemical shifts, and vibrational frequencies and intensities.
 
-### Dependencies
+| Reaction component | Original descriptors | Selected descriptors |
+|---|---:|---:|
+| Additive | 19 | 13 |
+| Aryl halide | 27 | 12 |
+| Base | 10 | 3 |
+| Ligand | 64 | 2 |
+| **Total** | **120** | **30** |
 
-This workflow relies on published computational tools, including scikit-learn(1), Euclidean spatial distance(2), Pearson correlation(3), Ridge regression(4), MIC(5) and SHAP(6). See the links for detailed installation guides and documentation.
+## Reproduce Figures 3c and 3d
 
----
+### 1. Set up Python
 
-### Step 0: Dataset and Feature Space Definition
+Use a fresh Python 3.11 environment. Run the commands from the repository root.
 
-The dataset utilized in this study comprises 4,608 experimental data points for Buchwald–Hartwig amination reactions, originally reported by Ahneman*, Doyle et al.(1). The raw input data is located in the `data/` folder.
+```bash
+python -m pip install numpy==2.4.6 pandas==2.3.3 scipy==1.17.1 scikit-learn==1.9.0 threadpoolctl==3.6.0
+python -m pip install optuna==4.3.0 catboost==1.2.8 lightgbm==4.7.0 shap==0.51.0
+```
 
-Each reaction instance is characterized within a high-dimensional feature space consisting of 120 DFT descriptors. These descriptors are systematically categorized into three classes (molecular, atomic, and vibrational descriptors). 
+### 2. Download the data
 
-> **Note on Feature Generation:** The initial generation of these 120 DFT descriptors was performed using protocols adapted from the work of doylelab. Their base feature extraction scripts can be found on their GitHub repository https://github.com/doylelab/rxnpredict. 
+Download the two CSV files from the [Doyle Lab repository](https://github.com/doylelab/rxnpredict). Keep the original filenames and row order.
 
----
+| File | Contents |
+|---|---|
+| [Unscaled_dataset.csv](https://github.com/doylelab/rxnpredict/blob/master/Response/Unscaled_dataset.csv) | The 120 descriptors and reaction yields |
+| [data_table.csv](https://github.com/doylelab/rxnpredict/blob/master/data_table.csv) | Plate positions, component IDs and yields |
 
-### Step 1: Information Decoupling and Feature Selection
+Place both files in `reproduce_fig3/`. To run scripts 01–05, also place a copy of each file in the repository root. Script 06 reads the copies in `reproduce_fig3/`.
 
-To decouple redundant information and extract essential features, a four-stage variable screening paradigm was developed. The scripts are located in the `scripts/01_information_decoupling/` directory.
+The three plates have 4,608 positions, including controls. The plate table contains 4,599 records. The modeling design covers 3,960 combinations of 22 additives, 15 aryl halides, 3 bases and 4 ligands. Five combinations lack a reported yield, leaving 3,955 reactions, including 236 measured zero yields. The scripts preserve the original additive IDs and exclude ID 7.
 
-1.  **Correlation Identification:** Calculates pairwise Pearson correlation coefficients (|r|). 
-2.  **Dependency Deconstruction:** Utilizes Ridge regression to map hierarchical relational chains.
-3.  **Representative Feature Selection:** Quantifies the Mutual Information (MI) contribution.
-4.  **Dimensionality Reduction:** Selects the highest informational contributor for each chain.
+### 3. Run the comparison
 
-This systematic reduction resulted in **30 essential key variables**, effectively eliminating 75% of the original redundancy.
-### Step 2: Machine Learning Architecture and Bayesian Optimization
+```bash
+python reproduce_fig3/fig3cd.py
+```
 
-The `scripts/02_machine_learning/` folder contains the Python scripts used to evaluate predictive performance using six representative regression algorithms (Random Forest(7), CatBoost(8), LightGBM(9), SVM(10), KRR(11), RBF(12)).
+This command fits the models for both figures using the specified parameters. You can run it independently of the numbered scripts. All scripts read local files and print results to the terminal.
 
-Following a 7:3 train-test split protocol, hyperparameter configurations for both the 120-variable and 30-variable systems were independently optimized via Bayesian optimization(13) within the Optuna framework https://optuna.org/.
+| Figure | Training set | Test set | What to look for |
+|---|---|---|---|
+| 3c | 14 additives, 2,515 reactions | 8 additives, 1,440 reactions | Random forest scores for each held-out additive and for all test reactions pooled |
+| 3d | 11 additives, 1,975 reactions | 11 additives, 1,980 reactions | Scores for six model configurations on the same test reactions |
 
-To ensure reproducibility, models were evaluated via a 5-fold cross-validation scheme.
+For a quick check, the Figure 3c `Pooled` rows give test R² values of **0.810** and **0.780** for 120 and 30 descriptors, respectively. The Figure 3d `RF` rows give **0.660** and **0.783**. RMSE and MAE are in yield percentage points.
 
----
+## Four-step descriptor analysis and selection
 
-### Step 3: Hierarchical Clustering
+1. **Measure correlations.** Calculate Pearson correlations between pairs of descriptors for each reaction component.
+2. **Examine information overlap.** Use ridge regression to reconstruct the additive C3 NMR chemical shift from 13 other additive descriptors. The script reports the fitted coefficients and the in-sample error, counting each additive once.
+3. **Select representatives.** Start from the groups in [`groups/membership.csv`](groups/membership.csv). Select the descriptor with the highest mutual information with yield in each group. Retain ungrouped descriptors as candidates.
+4. **Screen the candidates.** Check correlations among the 44 candidates within each component and retain 30 descriptors.
 
-Additive clustering based on Euclidean distance quantification was performed using the script `scripts/03_hierarchical_clustering/`. This analysis helps in understanding the structural and chemical similarities among the additives in the decoupled feature space.
+In the supplied group table, a descriptor can belong to more than one group. A blank `chain` entry marks an ungrouped descriptor. The selection script reads these assignments directly. The prediction scripts use the fixed descriptor sets and the column order for each figure.
 
----
+## Run individual analyses
 
-### Step 4: SHAP Analysis
+| Command | Output |
+|---|---|
+| `python 01_descriptor_analysis.py` | Pair counts for Figure 2b and the ridge reconstruction of the additive C3 shift |
+| `python 02_DEEP.py` | Group representatives, mutual information scores and the final 30 descriptor names |
+| `python 03_optimization.py` | Best random forest parameters and validation RMSE for Figure 3c. [Optuna](https://optuna.org/) runs 30 trials per descriptor set with five folds grouped by training additive. |
+| `python 04_prediction.py` | Mean and sample standard deviation of the Figure 3a scores over five random 70/30 reaction splits |
+| `python 05_clustering.py` | Four groups of additive IDs for Figure 3f, using Ward clustering with Euclidean distances on 13 standardized descriptors |
+| `python 06_interpretation.py` | Top ten descriptors by mean absolute [SHAP](https://github.com/shap/shap) value, ligand V3 frequency rank and overall ligand contribution for Figure 4d |
 
-To extract mechanistic insights and interpret the decision-making process of our optimized tree-based models, SHAP (SHapley Additive exPlanations) values were calculated. The analysis is located in `scripts/04_shap_analysis/`. This implementation builds upon the original game-theoretic framework https://github.com/shap/shap, https://shap.readthedocs.cn/en/latest/index.html.
+Figures 3a and 3d compare random forest, CatBoost, LightGBM, support vector regression and kernel ridge regression. The two kernel ridge configurations (`KRR-1` and `KRR-2`) use the same radial basis function kernel with different hyperparameters.
 
----
+## Data sources and license
 
-### References
-1.https://scikit-learn.org/stable/index.html
+[Dataset references and DOIs](data/README.md) cover all four datasets discussed in the study. The scripts here use the Buchwald–Hartwig amination dataset. The [Doyle Lab repository](https://github.com/doylelab/rxnpredict) also provides the original descriptor generation code.
 
-2.D. S. Broomhead, D. Lowe, Multivariable functional interpolation and adaptive networks. Complex Syst. 2, 321-355 (1988).
-
-3.K. Pearson, Mathematical contributions to the theory of evolution.—III. Regression, heredity, and panmixia. Philos. Trans. R. Soc. London Ser. A 187, 253-318 (1896).
-
-4.A. E. Hoerl, R. W. Kennard, Ridge regression: Biased estimation for nonorthogonal problems. Technometrics 12, 55-67 (1970).
-
-5.C. E. Shannon, A mathematical theory of communication. Bell Syst. Tech. J. 27, 379-423
-
-6.S. M. Lundberg, S. I. Lee, A unified approach to interpreting model predictions. Adv. Neural Inf. Process. Syst. 30, 4765-4774 (2017).
-
-7.L. Breiman, Random forests. Mach. Learn. 45, 5-32 (2001).
-
-8.L. Prokhorenkova, G. Gusev, A. Vorobev, A. V. Dorogush, A. Gulin, CatBoost: unbiased boosting with categorical features. Adv. Neural Inf. Process. Syst. 31, 6639-6649 (2018).
-
-9.G. Ke et al., LightGBM: A highly efficient gradient boosting decision tree. Adv. Neural Inf. Process. Syst. 30, 3146-3154 (2017).
-
-10.C. Cortes, V. Vapnik, Support-vector networks. Mach. Learn. 20, 273-297 (1995).
-
-11.B. E. Boser, I. M. Guyon, V. N. Vapnik, A training algorithm for optimal margin classifiers. Proc. 5th Annu. Workshop Comput. Learn. Theory (ACM, 1992), pp. 144-152.
-
-12.C. Saunders, A. Gammerman, V. Vovk, Ridge regression learning algorithm in dual variables. Proc. 15th Int. Conf. Mach. Learn. (1998), pp. 515-521.
-
-13.https://distill.pub/2020/bayesian-optimization/
+The code is available under the [MIT License](LICENSE).
