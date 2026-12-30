@@ -44,14 +44,12 @@ The three plates have 4,608 positions, including controls. The plate table conta
 python reproduce_fig3/fig3cd.py
 ```
 
-This command fits the models for both figures using the specified parameters. You can run it independently of the numbered scripts. All scripts read local files and print results to the terminal.
+This command fits the models for both figures using the specified parameters. You can run it independently of the numbered scripts. 
 
 | Figure | Training set | Test set | What to look for |
 |---|---|---|---|
 | 3c | 14 additives, 2,515 reactions | 8 additives, 1,440 reactions | Random forest scores for each held-out additive and for all test reactions pooled |
 | 3d | 11 additives, 1,975 reactions | 11 additives, 1,980 reactions | Scores for six model configurations on the same test reactions |
-
-For a quick check, the Figure 3c `Pooled` rows give test R² values of **0.810** and **0.780** for 120 and 30 descriptors, respectively. The Figure 3d `RF` rows give **0.660** and **0.783**. RMSE and MAE are in yield percentage points.
 
 ## Four-step descriptor analysis and selection
 
@@ -59,8 +57,6 @@ For a quick check, the Figure 3c `Pooled` rows give test R² values of **0.810**
 2. **Examine information overlap.** Use ridge regression to reconstruct the additive C3 NMR chemical shift from 13 other additive descriptors. The script reports the fitted coefficients and the in-sample error, counting each additive once.
 3. **Select representatives.** Start from the groups in [`groups/membership.csv`](groups/membership.csv). Select the descriptor with the highest mutual information with yield in each group. Retain ungrouped descriptors as candidates.
 4. **Screen the candidates.** Check correlations among the 44 candidates within each component and retain 30 descriptors.
-
-In the supplied group table, a descriptor can belong to more than one group. A blank `chain` entry marks an ungrouped descriptor. The selection script reads these assignments directly. The prediction scripts use the fixed descriptor sets and the column order for each figure.
 
 ## Run individual analyses
 
@@ -73,7 +69,6 @@ In the supplied group table, a descriptor can belong to more than one group. A b
 | `python 05_clustering.py` | Four groups of additive IDs for Figure 3f, using Ward clustering with Euclidean distances on 13 standardized descriptors |
 | `python 06_interpretation.py` | Top ten descriptors by mean absolute [SHAP](https://github.com/shap/shap) value, ligand V3 frequency rank and overall ligand contribution for Figure 4d |
 
-Figures 3a and 3d compare random forest, CatBoost, LightGBM, support vector regression and kernel ridge regression. The two kernel ridge configurations (`KRR-1` and `KRR-2`) use the same radial basis function kernel with different hyperparameters.
 
 ## Data sources and license
 
